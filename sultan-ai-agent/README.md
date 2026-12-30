@@ -8,6 +8,7 @@ A personal AI agent for a non-rooted Android phone (Android 10+). It answers in 
 
 | Document | |
 |---|---|
+| [Download the APK](release/SultanAIAgent-1.0.0-release.apk) | Signed release, 16 MB |
 | [Install](docs/INSTALL.md) | Installing the APK on a Xiaomi/Redmi phone |
 | [Set-up](docs/SETUP.md) | First use, permissions, connected apps, voice, workflows |
 | [AI configuration](docs/API.md) | Claude, OpenAI, Gemini, proxy, offline models |

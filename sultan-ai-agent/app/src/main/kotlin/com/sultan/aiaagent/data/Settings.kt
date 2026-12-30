@@ -116,14 +116,19 @@ class SecretStore(context: Context) {
         }.generateKey()
     }
 
+    private val mutableChanges = MutableStateFlow(0)
+    /** Counts saved and deleted keys, so that a screen showing which providers are set up can follow. */
+    val changes = mutableChanges.asStateFlow()
+
     fun has(name: String) = prefs.contains(name)
 
     @Synchronized
     fun put(name: String, value: String?) {
-        if (value.isNullOrBlank()) return prefs.edit { remove(name) }
+        if (value.isNullOrBlank()) { prefs.edit { remove(name) }; mutableChanges.value++; return }
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()); updateAAD(name.toByteArray()) }
         val data = cipher.iv + cipher.doFinal(value.trim().toByteArray())
         prefs.edit { putString(name, Base64.encodeToString(data, Base64.NO_WRAP)) }
+        mutableChanges.value++
     }
 
     /** Null when nothing is stored or the Keystore key was lost (for example after restoring to another phone). */

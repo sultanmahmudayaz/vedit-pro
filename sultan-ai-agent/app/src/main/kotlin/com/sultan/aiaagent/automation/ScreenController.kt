@@ -50,25 +50,35 @@ class ScreenController(private val context: Context, private val apps: AppRegist
 
     fun currentPackage(): String = root()?.packageName?.toString().orEmpty()
 
-    private fun policy(check: (String) -> RiskDecision): RiskDecision {
-        val pkg = currentPackage()
+    /** While one app replaces another there is briefly no window to identify; that is not a reason to refuse. */
+    private suspend fun settledPackage(): String {
+        val end = SystemClock.uptimeMillis() + 5_000
+        while (true) {
+            val pkg = currentPackage()
+            if (pkg.isNotEmpty() || !connected || SystemClock.uptimeMillis() > end) return pkg
+            delay(200)
+        }
+    }
+
+    private suspend fun policy(check: (String) -> RiskDecision): RiskDecision {
+        val pkg = settledPackage()
         if (pkg.isNotEmpty() && !apps.automationAllowed(pkg)) return RiskDecision.blocked("The user switched automation off for ${apps.label(pkg)}")
         return check(pkg)
     }
 
-    fun canRead() = policy(ActionPolicy::canRead)
-    fun canGesture() = policy(ActionPolicy::gesture)
-    fun canTapAt() = policy(ActionPolicy::tapCoordinates)
-    fun canSubmit() = policy(ActionPolicy::submit)
+    suspend fun canRead() = policy(ActionPolicy::canRead)
+    suspend fun canGesture() = policy(ActionPolicy::gesture)
+    suspend fun canTapAt() = policy(ActionPolicy::tapCoordinates)
+    suspend fun canSubmit() = policy(ActionPolicy::submit)
 
     private fun current(id: Int): Element? = elements[id]?.takeIf { it.node.refresh() && it.node.isVisibleToUser && currentPackage() == elementsPackage }
 
-    fun canTap(id: Int) = policy { pkg ->
+    suspend fun canTap(id: Int) = policy { pkg ->
         val e = current(id) ?: return@policy RiskDecision.SAFE // execution reports the stale id
         ActionPolicy.click(pkg, label(e.node), e.node.isPassword)
     }
 
-    fun canType(id: Int, text: String) = policy { pkg ->
+    suspend fun canType(id: Int, text: String) = policy { pkg ->
         val e = current(id) ?: return@policy RiskDecision.SAFE
         val hint = listOf(e.label, e.node.viewIdResourceName?.substringAfterLast('/')?.replace('_', ' ')).joinToString(" ")
         ActionPolicy.typeText(pkg, hint, e.node.isPassword, text)
@@ -90,7 +100,7 @@ class ScreenController(private val context: Context, private val apps: AppRegist
     }
 
     /** Text shown to the model. Secrets are removed and password fields are never read. */
-    fun read(): ToolOutcome {
+    suspend fun read(): ToolOutcome {
         canRead().let { if (it.risk == Risk.BLOCKED) return ToolOutcome.fail("This screen cannot be read: ${it.reason}.") }
         val root = root() ?: return ToolOutcome.fail("The screen cannot be read right now.", retryable = true)
         val found = LinkedHashMap<Int, Element>()

@@ -29,4 +29,4 @@ To create a new key instead: `keytool -genkeypair -keystore sultan-release.jks -
 
 ## CI
 
-`.github/workflows/sultan-ai-agent.yml` builds and tests every push and runs the device tests on Android 11, 14 and 15 emulators. Results, screenshots and logs are attached to the run.
+`.github/workflows/sultan-ai-agent.yml` builds and tests every push and runs the device tests on Android 11, 14 and 15 emulators. Results, screenshots and logs are attached to the run. The signed release APK of each version is in `release/`.

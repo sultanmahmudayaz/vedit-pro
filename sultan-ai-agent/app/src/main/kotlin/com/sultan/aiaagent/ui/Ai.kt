@@ -58,6 +58,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 @Composable
 fun ProvidersScreen(c: Container, back: () -> Unit, go: (String) -> Unit) {
     val s by c.settings.flow.collectAsStateWithLifecycle()
+    val keys by c.secrets.changes.collectAsStateWithLifecycle()
     Page(tr("AI Providers", "AI প্রোভাইডার"), back) {
         item {
             Section(tr("Which AI answers", "কোন AI উত্তর দেবে")) {
@@ -66,7 +67,7 @@ fun ProvidersScreen(c: Container, back: () -> Unit, go: (String) -> Unit) {
                         RadioButton(s.provider == id, null)
                         Column(Modifier.weight(1f)) {
                             Text(id.label)
-                            Hint(if (c.providers.isConfigured(id)) c.providers.model(id) else tr("not set up", "সেট আপ করা নেই"))
+                            Hint(if (remember(keys, s, id) { c.providers.isConfigured(id) }) c.providers.model(id) else tr("not set up", "সেট আপ করা নেই"))
                         }
                     }
                 }
