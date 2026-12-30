@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name" translatable="false">Sultan AI Agent</string>
+    <string name="accessibility_summary">Reads the screen and taps for you during a task you started</string>
+    <string name="accessibility_description">While a task you started is running, Sultan AI Agent can read the text and buttons on the screen and tap, type and scroll in other apps. If you use a cloud AI, the screen text the task needs is sent to that AI provider.\n\nIt reads nothing when no task is running. A bar with a Stop button is visible during every task. Password fields and banking and payment apps are never used.\n\nকাজ চলার সময় এটি স্ক্রিনের লেখা ও বোতাম পড়তে এবং অন্য অ্যাপে চাপতে ও লিখতে পারে। কাজ না চললে কিছুই পড়ে না।</string>
+    <color name="brand">#0F766E</color>
+    <color name="window">#F6FAF8</color>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+        <item name="android:colorAccent">@color/brand</item>
+    </style>
+</resources>

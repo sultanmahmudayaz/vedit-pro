@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+.cxx/
+build/
+local.properties
+.idea/
+*.iml
+# Never commit signing material or secrets.
+*.jks
+*.keystore
+keystore.properties
+.env
+__pycache__/

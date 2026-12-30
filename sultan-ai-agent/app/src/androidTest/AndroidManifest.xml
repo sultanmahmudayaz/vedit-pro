@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Agent Test Target">
+        <activity android:name="com.sultan.aiaagent.target.TargetActivity" android:exported="true" android:label="Agent Test Target" android:launchMode="singleTask" android:theme="@android:style/Theme.DeviceDefault.Light">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>
