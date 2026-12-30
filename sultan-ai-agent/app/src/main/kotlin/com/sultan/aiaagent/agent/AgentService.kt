@@ -20,29 +20,37 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Keeps a running task alive while another app is in front, with a visible notification and a Stop button. */
 class AgentService : Service() {
+    private var lastStart = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        runCatching { ServiceCompat.startForeground(this, ID, notification(tr("Working", "কাজ করছি")), type) }.onFailure { stopSelf(); return }
         scope.launch {
-            container.agent.state.map { it.running to phaseLabel(it.phase) }.distinctUntilChanged().collect { (running, label) ->
-                if (running) getSystemService(android.app.NotificationManager::class.java).notify(ID, notification(label))
-            }
+            combine(container.agent.busy, container.agent.state.map { it.running to phaseLabel(it.phase) }.distinctUntilChanged()) { busy, s -> Triple(busy, s.first, s.second) }
+                .collect { (busy, running, label) ->
+                    // Stopping by start id: a task that was submitted a moment ago keeps the service.
+                    if (!busy) { if (lastStart > 0) stopSelf(lastStart) }
+                    else if (running) getSystemService(android.app.NotificationManager::class.java).notify(ID, notification(label))
+                }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { container.agent.stop(); stopSelf() }
+        lastStart = startId
+        // Android kills the app if a service started this way ends before it has shown its notification.
+        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        runCatching { ServiceCompat.startForeground(this, ID, notification(tr("Working", "কাজ করছি")), type) }
+        if (intent?.action == ACTION_STOP) container.agent.stop()
+        if (!container.agent.busy.value) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -62,6 +70,5 @@ class AgentService : Service() {
 
         /** Android refuses this for most background starts; the task then simply runs without the service. */
         fun start(c: Context) { runCatching { ContextCompat.startForegroundService(c, Intent(c, AgentService::class.java)) } }
-        fun stop(c: Context) { c.stopService(Intent(c, AgentService::class.java)) }
     }
 }

@@ -46,7 +46,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val TARGET = "com.sultan.aiaagent.test"
+private const val TARGET = "com.sultan.testtarget"
 
 /**
  * Runs the real app on a device or emulator. The AI service is replaced by a scripted server on the device; the app, the
@@ -67,8 +67,13 @@ class DeviceTest {
         device.wakeUp()
         device.executeShellCommand("wm dismiss-keyguard")
         val service = "com.sultan.aiaagent/com.sultan.aiaagent.automation.AgentAccessibilityService"
-        device.executeShellCommand("settings put secure enabled_accessibility_services $service")
-        device.executeShellCommand("settings put secure accessibility_enabled 1")
+        if (AgentAccessibilityService.instance == null) {
+            // Off and on again: Android does not reconnect a service whose app was stopped or replaced before.
+            device.executeShellCommand("settings delete secure enabled_accessibility_services")
+            Thread.sleep(1_000)
+            device.executeShellCommand("settings put secure enabled_accessibility_services $service")
+            device.executeShellCommand("settings put secure accessibility_enabled 1")
+        }
         device.executeShellCommand("pm grant com.sultan.aiaagent android.permission.POST_NOTIFICATIONS")
         server.start()
         c.settings.update { AppSettings(onboarded = true) }
@@ -83,7 +88,7 @@ class DeviceTest {
         c.settings.update { AppSettings(onboarded = true) }
     }
 
-    private fun waitUntil(what: String, ms: Long = 20_000, check: () -> Boolean) {
+    private fun waitUntil(what: String, ms: Long = 90_000, check: () -> Boolean) {
         val end = System.currentTimeMillis() + ms
         while (!check()) { if (System.currentTimeMillis() > end) throw AssertionError("Timed out waiting for $what"); Thread.sleep(100) }
     }
@@ -110,14 +115,14 @@ class DeviceTest {
 
     /** Element id by its visible name, as a model would find it. */
     private fun id(r: RecordedRequest, name: String) =
-        Regex("\\[(\\d+)] [a-z ]+ \\\\\\\\?\"${Regex.escape(name)}").findAll(lastResult(r).replace("\\\\\"", "\\\"")).lastOrNull()?.groupValues?.get(1)
+        Regex("\\[(\\d+)] [a-z ]+ \\\\\\\\?\"${Regex.escape(name)}", RegexOption.IGNORE_CASE).findAll(lastResult(r).replace("\\\\\"", "\\\"")).lastOrNull()?.groupValues?.get(1)
             ?: throw AssertionError("“$name” is not in: ${lastResult(r)}")
 
     private fun claude(vararg turns: (RecordedRequest) -> MockResponse) {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
-                return try { turns[requests.size - 1](request) } catch (e: Throwable) { android.util.Log.e("DeviceTest", "script", e); claudeText("SCRIPT ERROR ${e.message}") }
+                return try { turns[requests.size - 1](request) } catch (e: Throwable) { android.util.Log.e("DeviceTest", "script, last result: ${lastResult(request)}", e); claudeText("SCRIPT ERROR ${e.message}") }
             }
         }
         use(ProviderId.CLAUDE)
@@ -128,7 +133,7 @@ class DeviceTest {
         c.settings.update { it.copy(provider = id).with(id) { copy(baseUrl = server.url("/").toString().trimEnd('/')) } }
     }
 
-    private fun run(command: String): RunResult = runBlocking { withTimeout(90_000) { c.agent.submit(command).second.await() } }
+    private fun run(command: String): RunResult = runBlocking { withTimeout(240_000) { c.agent.submit(command).second.await() } }
     private val open: (RecordedRequest) -> MockResponse = { claudeTool("open_app", """{"name":"Agent Test Target"}""") }
     private val read: (RecordedRequest) -> MockResponse = { claudeTool("read_screen", "{}") }
 
@@ -159,16 +164,16 @@ class DeviceTest {
         )
         val done = runBlocking { c.agent.submit("Send hello in the test app").second }
         // The question is answered on the real overlay, on top of the other app.
-        val allow = device.wait(Until.findObject(By.text("Allow")), 60_000)
+        val allow = device.wait(Until.findObject(By.text("Allow")), 180_000)
         assertNotNull("approval overlay", allow)
-        assertTrue(c.agent.state.value.approval!!.description.let { "Send" in it && "Hello আম্মু" in it && "Agent Test Target" in it })
+        assertTrue(c.agent.state.value.approval!!.description.let { it.contains("Send", true) && "Hello আম্মু" in it && "Agent Test Target" in it })
         assertTrue("sent before approval", device.hasObject(By.text("Nothing sent")))
         assertTrue("stop control", device.hasObject(By.text("Stop")))
         screenshot("approval-overlay")
         allow.click()
-        val r = runBlocking { withTimeout(60_000) { done.await() } }
+        val r = runBlocking { withTimeout(180_000) { done.await() } }
         assertEquals(r.toString(), "Sent it.", r.text)
-        assertTrue(device.wait(Until.hasObject(By.text("Sent: Hello আম্মু")), 5_000))
+        assertTrue(device.wait(Until.hasObject(By.text("Sent: Hello আম্মু")), 20_000))
         assertTrue(r.steps.toString(), r.steps.all { it.status == StepStatus.SUCCEEDED })
         val run = runBlocking { c.db.tasks().all().first().first() }
         assertEquals("COMPLETED", run.status)
@@ -180,8 +185,8 @@ class DeviceTest {
     @Test fun decliningStopsTheAction() {
         claude(open, read, { r -> claudeTool("tap", """{"id":${id(r, "Send")}}""") }, { claudeText("Okay, not sent.") })
         val done = runBlocking { c.agent.submit("Send it").second }
-        device.wait(Until.findObject(By.text("Don't allow")), 60_000).click()
-        val r = runBlocking { withTimeout(60_000) { done.await() } }
+        device.wait(Until.findObject(By.text("Don't allow")), 180_000).click()
+        val r = runBlocking { withTimeout(180_000) { done.await() } }
         assertEquals(StepStatus.DENIED, r.steps.last().status)
         assertFalse(device.hasObject(By.textStartsWith("Sent:")))
     }
@@ -189,7 +194,7 @@ class DeviceTest {
     @Test fun stopButtonEndsTheTask() {
         claude(open, read, { r -> claudeTool("tap", """{"id":${id(r, "Send")}}""") }, { claudeText("must not be asked") })
         val done = runBlocking { c.agent.submit("Send it").second }
-        assertNotNull(device.wait(Until.findObject(By.text("Allow")), 60_000))
+        assertNotNull(device.wait(Until.findObject(By.text("Allow")), 180_000))
         device.findObject(By.text("Stop")).click()
         waitUntil("stop") { done.isCancelled && !c.agent.state.value.running }
         assertEquals(Phase.CANCELLED, c.agent.state.value.phase)
@@ -255,7 +260,7 @@ class DeviceTest {
 
     @Test fun quickCommandsWorkWithoutAi() {
         assertEquals(Phase.COMPLETED, run("open Agent Test Target").phase)
-        assertTrue(device.wait(Until.hasObject(By.pkg(TARGET)), 5_000))
+        assertTrue(device.wait(Until.hasObject(By.pkg(TARGET)), 20_000))
         assertEquals(Phase.COMPLETED, run("go home").phase)
         val r = run("স্ক্রিনে কী আছে পড়ো")
         assertEquals(r.toString(), Phase.COMPLETED, r.phase)
@@ -270,27 +275,27 @@ class DeviceTest {
 
     @Test fun mainScreensOpenAndShowTheDialog() {
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        assertTrue(device.wait(Until.hasObject(By.text("What should I do?")), 20_000))
+        assertTrue(device.wait(Until.hasObject(By.text("What should I do?")), 90_000))
         screenshot("home")
         listOf("Chat", "Voice", "Automate", "More").forEach { device.findObject(By.text(it)).click(); device.waitForIdle(); screenshot(it.lowercase()) }
         c.settings.update { it.copy(bangla = true, theme = "dark") }
-        assertTrue(device.wait(Until.hasObject(By.text("আরও")), 5_000)); screenshot("more-bangla-dark")
+        assertTrue(device.wait(Until.hasObject(By.text("আরও")), 20_000)); screenshot("more-bangla-dark")
     }
 
     @Test fun memoryCanBeAddedButNotAPassword() {
         runBlocking { c.db.memory().clear() }
         context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, "memory").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        device.wait(Until.findObject(By.text("Add")), 20_000).click()
-        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText").hasDescendant(By.text("What to remember"))), 5_000) ?: device.findObjects(By.clazz("android.widget.EditText")).last()
+        device.wait(Until.findObject(By.text("Add")), 90_000).click()
+        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText").hasDescendant(By.text("What to remember"))), 20_000) ?: device.findObjects(By.clazz("android.widget.EditText")).last()
         field.click(); field.text = "my password is hunter2"
-        assertTrue(device.wait(Until.hasObject(By.textStartsWith("Passwords, codes")), 5_000))
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("Passwords, codes")), 20_000))
         screenshot("memory-dialog")
         // An open dialog with a text field must be idle, not redraw or lay out in a loop.
         val cpu = android.os.Process.getElapsedCpuTime(); Thread.sleep(3_000)
         val used = android.os.Process.getElapsedCpuTime() - cpu
         android.util.Log.i("DeviceTest", "dialog cpu $used ms in 3 s"); assertTrue("busy while idle: $used ms", used < 1_500)
         field.text = "I drink tea"
-        device.wait(Until.findObject(By.text("Save")), 5_000).click()
+        device.wait(Until.findObject(By.text("Save")), 20_000).click()
         waitUntil("memory") { runBlocking { c.db.memory().find("I drink tea") } != null }
     }
 

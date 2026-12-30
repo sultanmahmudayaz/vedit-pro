@@ -23,7 +23,7 @@ object OfflineCommands {
     private val URL = Regex("^(?:https?://)?(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:/\\S*)?$")
     private val MULTI = Regex(Bangla.normalize("[,;।]|\\b(?:and|then|ar|ebong|tarpor|and then)\\b|(?:^|\\s)(?:এবং|আর|তারপর|ও)(?:\\s|$)"))
     private val REMIND = Regex(Bangla.normalize("remind me|reminder|মনে করিয়ে|মনে করিয়ে|রিমাইন্ডার|mone kori[ey]e?"))
-    private val READ = listOf("read screen", "read the screen", "স্ক্রিন পড়ো", "screen poro").map(Bangla::normalize)
+    private val READ = listOf("read screen", "read the screen", "read what is on my screen", "স্ক্রিন পড়ো", "স্ক্রিনে কী আছে পড়ো", "স্ক্রিনে কি আছে পড়ো", "screen poro", "screen e ki ache poro").map(Bangla::normalize)
     private val NAV = mapOf(
         "back" to "back", "go back" to "back", "পেছনে যাও" to "back", "পিছনে যাও" to "back", "ব্যাক" to "back", "pichone jao" to "back",
         "home" to "home", "go home" to "home", "হোমে যাও" to "home", "home e jao" to "home", "হোম স্ক্রিন" to "home",

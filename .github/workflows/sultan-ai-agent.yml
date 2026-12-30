@@ -53,7 +53,7 @@ jobs:
             find out -name '*androidTest.apk' -exec adb install {} \;
             curl -fsSL -o model.gguf "https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/resolve/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q8_0.gguf" && adb push model.gguf /data/local/tmp/model.gguf && adb shell chmod 644 /data/local/tmp/model.gguf || true
             adb logcat -c; adb logcat > logcat.txt &
-            adb shell am instrument -w -r com.sultan.aiaagent.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
+            adb shell am instrument -w -r com.sultan.testtarget/androidx.test.runner.AndroidJUnitRunner | tee result.txt
             adb pull /sdcard/Android/data/com.sultan.aiaagent/files/screenshots screenshots || true
             grep -q "^OK (" result.txt
       - uses: actions/upload-artifact@v4

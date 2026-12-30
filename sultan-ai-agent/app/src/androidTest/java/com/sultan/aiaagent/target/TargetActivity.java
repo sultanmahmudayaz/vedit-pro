@@ -31,4 +31,7 @@ public class TargetActivity extends Activity {
         for (android.view.View v : new android.view.View[]{log, message, password, send, info}) box.addView(v);
         setContentView(box);
     }
+
+    /** Every test starts from a fresh screen. */
+    @Override protected void onNewIntent(android.content.Intent intent) { super.onNewIntent(intent); recreate(); }
 }

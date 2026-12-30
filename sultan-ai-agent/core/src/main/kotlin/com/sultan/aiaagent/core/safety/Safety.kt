@@ -106,6 +106,11 @@ object SensitiveText {
         RegexOption.IGNORE_CASE,
     )
     private val CODE_BEFORE = Regex("\\b\\d{4,8}\\b(?=[^\\n]{0,40}\\b(?:otp|verification code|one[- ]time|security code)\\b)", RegexOption.IGNORE_CASE)
+    // "Your code is 123 456", "G-123456 is your WhatsApp code", "আপনার কোড ১২৩৪৫৬"; a postal or country code is not a secret.
+    private const val OTHER_CODES = "(?<!postal )(?<!post )(?<!zip )(?<!area )(?<!country )(?<!branch )(?<!পোস্ট )(?<!পোস্টাল )"
+    private const val DIGITS = "(?:[A-Z]-)?(?:\\p{Nd}{4,8}|\\p{Nd}{3}[ -]\\p{Nd}{3})(?!\\p{Nd})"
+    private val CODE_AFTER = Regex("($OTHER_CODES(?:\\bcode|কোড)(?:টি|টা)?[^\\n\\p{Nd}.।]{0,25})$DIGITS", RegexOption.IGNORE_CASE)
+    private val CODE_THEN_NAME = Regex("(?<!\\p{Nd})$DIGITS(?=\\s*(?:is|হলো|হল|:|-|–)?\\s*(?:your|the|আপনার|তোমার)\\s[^\\n.।]{0,40}(?:\\bcode\\b|কোড))", RegexOption.IGNORE_CASE)
     private val API_KEY = Regex("\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|xox[abp]-[A-Za-z0-9-]{10,})")
     private val CARD = Regex("\\b\\d(?:[ -]?\\d){12,18}\\b")
     private val FILLER = setOf("is", "হলো", "হল", "the", "field", "for", "and", "reset", "manager", "change", "protected")
@@ -116,6 +121,8 @@ object SensitiveText {
         .replace(API_KEY, "[key removed]")
         .replace(CARD) { m -> if (luhn(m.value.filter(Char::isDigit))) "[card number removed]" else m.value }
         .replace(CODE_BEFORE, "[code removed]")
+        .replace(CODE_AFTER, "$1[code removed]")
+        .replace(CODE_THEN_NAME, "[code removed]")
         .replace(LABELLED) { m ->
             val value = m.groupValues[3]
             // "password reset" is ordinary prose; "password: reset123" is not.

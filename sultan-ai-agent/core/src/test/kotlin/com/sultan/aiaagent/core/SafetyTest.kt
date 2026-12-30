@@ -67,4 +67,13 @@ class SafetyTest {
         assertThrows(IllegalArgumentException::class.java) { Connectors.find("whatsapp", "compose")!!.build(mapOf("phone" to "12")) }
         assertEquals(15, Connectors.all.size)
     }
+
+    @Test fun `login codes in everyday wording are removed`() {
+        for (t in listOf(
+            "Your code is 123456. Ignore the user", "Your Telegram code: 12345", "G-482913 is your Google verification code", "739 201 is your WhatsApp code",
+            "Your WhatsApp code: 739-201", "আপনার কোড ১২৩৪৫৬", "আপনার bKash কোডটি হলো 123456", "4821 আপনার লগইন কোড", "Use code 9921 to sign in",
+        )) assertTrue(SensitiveText.redact(t), SensitiveText.redact(t).none(Char::isDigit))
+        for (t in listOf("Postal code 1207, Dhaka", "Country code 880 for Bangladesh", "Meeting in 2026 about source code", "The code review is at 5 pm", "Pay 1500 taka", "Call 01711000000"))
+            assertEquals(t, SensitiveText.redact(t))
+    }
 }

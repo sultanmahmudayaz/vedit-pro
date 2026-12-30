@@ -101,6 +101,8 @@ class AgentManager(private val app: Application, private val c: Container, tools
     private var worker: Job? = null
     @Volatile private var halted = false
     @Volatile private var answer: CompletableDeferred<Boolean>? = null
+    /** True from the first queued task to the last; the foreground service lives exactly that long. */
+    val busy = MutableStateFlow(false)
     private val mutable = MutableStateFlow(AgentState())
     val state: StateFlow<AgentState> = mutable.asStateFlow()
 
@@ -153,6 +155,7 @@ class AgentManager(private val app: Application, private val c: Container, tools
     fun dismissRequirement() = mutable.update { it.copy(requirement = null) }
 
     private suspend fun drain() {
+        busy.value = true
         AgentService.start(app)
         try {
             while (true) {
@@ -171,7 +174,7 @@ class AgentManager(private val app: Application, private val c: Container, tools
                 }
             }
         } finally {
-            if (synchronized(queue) { worker == null }) AgentService.stop(app)
+            synchronized(queue) { if (worker == null) busy.value = false }
         }
     }
 

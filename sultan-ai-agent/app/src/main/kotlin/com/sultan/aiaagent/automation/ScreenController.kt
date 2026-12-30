@@ -100,6 +100,7 @@ class ScreenController(private val context: Context, private val apps: AppRegist
 
         fun visit(node: AccessibilityNodeInfo, depth: Int, covered: Boolean) {
             if (++nodes > MAX_NODES || depth > MAX_DEPTH || found.size >= MAX_ELEMENTS || !node.isVisibleToUser) return
+            if (node.isEditable) node.refresh() // Android's cached copy can still hold the text from before typing
             val actionable = node.isClickable || node.isLongClickable || node.isEditable || node.isCheckable
             val own = ownText(node)
             val text = if (actionable) label(node) else own
@@ -116,7 +117,7 @@ class ScreenController(private val context: Context, private val apps: AppRegist
                 found[id] = Element(id, node, text, if (kind == "password field") "field" else kind)
                 lines.append('[').append(id).append("] ").append(kind)
                 if (text.isNotBlank()) lines.append(" \"").append(SensitiveText.redact(text).replace('\n', ' ').take(400)).append('"')
-                if (node.isEditable && !node.isPassword && !node.isShowingHintText && !node.text.isNullOrBlank() && node.contentDescription != null) {
+                if (node.isEditable && !node.isPassword && !node.isShowingHintText && !node.text.isNullOrBlank() && node.text.toString() != text) {
                     lines.append(" value=\"").append(SensitiveText.redact(node.text.toString()).take(400)).append('"')
                 }
                 if (!node.isEnabled) lines.append(" (disabled)")
@@ -139,7 +140,12 @@ class ScreenController(private val context: Context, private val apps: AppRegist
         val end = SystemClock.uptimeMillis() + 4_000
         delay(400)
         while (SystemClock.uptimeMillis() < end && SystemClock.uptimeMillis() - AgentAccessibilityService.lastChange < 350) delay(100)
-        return read()
+        // A window that has just opened can be empty for a moment.
+        while (true) {
+            val r = read()
+            if (r.ok || !r.retryable || SystemClock.uptimeMillis() > end) return r
+            delay(250)
+        }
     }
 
     suspend fun waitForApp(pkg: String, timeoutMs: Long = 6_000): Boolean {
@@ -182,8 +188,13 @@ class ScreenController(private val context: Context, private val apps: AppRegist
         if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, full) })) {
             return ToolOutcome.fail("The field did not accept the text.")
         }
+        val end = SystemClock.uptimeMillis() + 3_000
+        var typed = false
+        while (!typed && SystemClock.uptimeMillis() < end) {
+            delay(100)
+            typed = runCatching { field.refresh() && field.text?.toString() == full }.getOrDefault(false)
+        }
         val after = readSettled()
-        val typed = runCatching { field.refresh() && field.text?.toString() == full }.getOrDefault(false)
         return ToolOutcome.ok("Text entered; nothing was submitted.\nThe screen now:\n${after.content}", verified = typed)
     }
 
@@ -241,8 +252,9 @@ class ScreenController(private val context: Context, private val apps: AppRegist
     private fun ownText(n: AccessibilityNodeInfo): String = when {
         n.isPassword -> ""
         !n.contentDescription.isNullOrBlank() -> n.contentDescription.toString()
-        !n.text.isNullOrBlank() -> n.text.toString()
+        // A field keeps its name after something was typed; what was typed is its value.
         n.isEditable && !n.hintText.isNullOrBlank() -> n.hintText.toString()
+        !n.text.isNullOrBlank() -> n.text.toString()
         else -> ""
     }.trim()
 
